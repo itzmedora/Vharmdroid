@@ -365,4 +365,47 @@ class Tests {
             Panel.applyCutout(xmlSelfClosing, null)
         )
     }
+
+    @Test fun runtimeProc() {
+        val lib = "/data/app/~~abc/moe.n4tsu.ash/lib/arm64/libmsh.so"
+        val guest = "msh\u0000+/data/user/0/moe.n4tsu.ash/files/c1/root\u0000/system/bin/samgr\u0000samgr\u0000"
+        val helperD = "$lib\u0000-d\u0000/data/user/0/moe.n4tsu.ash/files/c1/root\u0000"
+        val helperB = "$lib\u0000-b\u0000/data/user/0/moe.n4tsu.ash/files/c1/root\u0000"
+        val initProc = "$lib\u00001/data/user/0/moe.n4tsu.ash/files/c1/root\u0000/system/bin/init\u0000/bin/init\u0000--second-stage\u00000\u0000"
+        val tokenPlus = "$lib\u0000T12345:+/data/user/0/moe.n4tsu.ash/files/c1/root\u0000/system/bin/sh\u0000sh\u0000"
+        val tokenOne = "$lib\u0000T12345:1/data/user/0/moe.n4tsu.ash/files/c1/root\u0000/system/bin/init\u0000init\u0000"
+        val combo = "$lib\u0000+!T99:/data/user/0/moe.n4tsu.ash/files/msh-pc/root\u0000/system/bin/sh\u0000sh\u0000"
+
+        for (c in listOf(guest, helperD, helperB, initProc, tokenPlus, tokenOne)) {
+            assertTrue(RuntimeProc.isRuntime(c), c)
+            assertEquals("c1", RuntimeProc.containerId(c), c)
+        }
+        assertEquals("msh-pc", RuntimeProc.containerId(combo))
+
+        assertTrue(RuntimeProc.isGuest(guest))
+        assertTrue(RuntimeProc.isGuest(initProc))
+        assertTrue(RuntimeProc.isGuest(tokenPlus))
+        assertTrue(RuntimeProc.isGuest(tokenOne))
+        assertFalse(RuntimeProc.isGuest(helperD))
+        assertFalse(RuntimeProc.isGuest(helperB))
+        assertFalse(RuntimeProc.isGuest("msh\u0000+/data/user/0/moe.n4tsu.ash/files/c1/root\u0000/system/bin/samgr\u0000"))
+        assertFalse(RuntimeProc.isGuest("msh\u0000+/data/user/0/moe.n4tsu.ash/files/c1/root\u0000/system/bin/samgr\u0000\u0000"))
+        assertFalse(RuntimeProc.isGuest("$lib\u0000+/data/user/0/moe.n4tsu.ash/files/c1/root\u0000\u0000samgr\u0000"))
+
+        for (bad in listOf(
+            "",
+            "msh",
+            "/system/bin/sh\u0000/data/user/0/moe.n4tsu.ash/files/c1/root\u0000",
+            "/data/app/notlibmsh.so\u0000/data/user/0/moe.n4tsu.ash/files/c1/root\u0000",
+            "msh\u0000/data/user/0/moe.n4tsu.ash/files/c1/other\u0000",
+            "msh\u0000/root\u0000",
+            "msh\u0000/data/user/0/moe.n4tsu.ash/files/BAD_ID/root\u0000",
+            "$lib\u0000-d\u0000",
+            "$lib\u0000T:/data/user/0/moe.n4tsu.ash/files/c1/root\u0000",
+        )) {
+            assertNull(RuntimeProc.containerId(bad), bad)
+        }
+        assertFalse(RuntimeProc.isRuntime("/system/bin/sh\u0000x\u0000"))
+        assertFalse(RuntimeProc.isRuntime("/data/app/notlibmsh.so\u0000x\u0000"))
+    }
 }

@@ -124,7 +124,7 @@ static Snd*sound(int s,DMsg&m){ const bool mic=m.type==D_MIC; Snd*q=new Snd; int
 #include "video.h"
 static int off;
 // memory for a picture that is never shown (D_PLAIN). The file keeps it, the buffer's own object is not needed.
-static void plain(int s,DMsg&m){ AHBDesc d; memset(&d,0,sizeof d); d.w=(u32)m.size; d.h=d.layers=1; d.format=0x21; d.usage=3|0x30|1u<<24; AHB*b=nullptr; int fd=-1,e=m.size&&m.size<1u<<31?AHardwareBuffer_allocate(&d,&b):-22; if(!e){ const NH*h=AHardwareBuffer_getNativeHandle(b); if(h&&h->numFds>0)fd=h->data[0]; } if(fd<0)LOG("%llu bytes: %d",(unsigned long long)m.size,e); put(s,m,D_HEAD,fd); if(b)AHardwareBuffer_release(b); }
+static void plain(int s,DMsg&m){ AHBDesc d; memset(&d,0,sizeof d); d.w=(u32)m.size; d.h=d.layers=1; d.format=0x21; d.usage=3|0x30|1u<<24; AHB*b=nullptr; int fd=-1,e=m.size&&m.size<1u<<31?AHardwareBuffer_allocate(&d,&b):-22; if(!e){ const NH*h=AHardwareBuffer_getNativeHandle(b); if(h)fd=pixels(h); } if(fd<0)LOG("%llu bytes: %d",(unsigned long long)m.size,e); put(s,m,D_HEAD,fd); if(b)AHardwareBuffer_release(b); }
 // ---- vibrator: HarmonyOS' vibrator VDI sends VibMsg packets (protocol/vib.h); a daemon thread in Main.java reads them via vibNext() ----
 static Lk vl; static VibMsg vib_last; static u32 vib_seq,vib_seen,vib_conns;
 static void vib_push(const VibMsg&q){ vl.lock(); vib_last=q; if(vib_last.count>VIB_MAX_STEPS)vib_last.count=VIB_MAX_STEPS; __atomic_add_fetch(&vib_seq,1,__ATOMIC_RELEASE); vl.unlock(); syscall(98,&vib_seq,129,1,nullptr,nullptr,0); }

@@ -62,14 +62,14 @@ val o = Firmware.offers.first { it.kind == kind }; write(confFile(c, id), Fleet.
     /** Tells the runtime's process that somebody looks: it measures only then. */
     fun watch(c: Context, id: String) { val f = File(folder(c, id), "run/watch"); if (!f.setLastModified(System.currentTimeMillis())) try { f.writeText("") } catch (e: IOException) { } }
 
-    /** The programs of HarmonyOS that run, by device: they belong to this app, call themselves "msh", and have their root folder as first word. */
+    /** The programs of HarmonyOS that run, by device: both guest ("msh") and app-spawned (".../libmsh.so") runtime processes. */
     fun running(): Map<String, Int> {
         val n = HashMap<String, Int>()
-        for (p in File("/proc").list() ?: return n) { if (!p[0].isDigit()) continue; val w = try { File("/proc/$p/cmdline").readText() } catch (e: IOException) { continue }; if (!w.startsWith("msh\u0000")) continue; val id = w.split('\u0000').getOrNull(1)?.removeSuffix("/root")?.substringAfterLast('/') ?: continue; n[id] = (n[id] ?: 0) + 1 }
+        for (p in File("/proc").list() ?: return n) { if (!p[0].isDigit()) continue; val w = try { File("/proc/$p/cmdline").readText() } catch (e: IOException) { continue }; val id = RuntimeProc.containerId(w) ?: continue; n[id] = (n[id] ?: 0) + 1 }
         return n
     }
     /** Ends what runs of one device, at once. */
-    fun kill(id: String) { for (p in File("/proc").list() ?: return) { if (!p[0].isDigit()) continue; val w = try { File("/proc/$p/cmdline").readText() } catch (e: IOException) { continue }; if (w.startsWith("msh\u0000") && w.split('\u0000').getOrNull(1)?.endsWith("/$id/root") == true) android.os.Process.killProcess(p.toInt()) } }
+    fun kill(id: String) { for (p in File("/proc").list() ?: return) { if (!p[0].isDigit()) continue; val w = try { File("/proc/$p/cmdline").readText() } catch (e: IOException) { continue }; if (RuntimeProc.containerId(w) == id) android.os.Process.killProcess(p.toInt()) } }
 
     // ---- commands inside a running HarmonyOS ----
     fun runtime(c: Context) = c.applicationInfo.nativeLibraryDir + "/libmsh.so"
