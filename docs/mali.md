@@ -19,6 +19,7 @@ To find your GPU: Android's settings name the chip under "About phone", and Droi
 | GPU | Phone | What works | Not tried yet |
 |---|---|---|---|
 | **Immortalis-G925 MC12** | **Xiaomi 15T Pro**, Dimensity 9400+, 12 GB, Android 17, kernel 6.6 | Start, setup guide, lock screen, home screen, settings, sound of the start | Browser, camera, films, a long run |
+| **Mali-G615 MC6** | **OPPO Reno14 5G** (`CPH2737`), Dimensity 8350 (`MT6897`), Android 17, kernel 6.1.157, kbase CSF 1.21 | Start, setup guide, home screen, compass (real magnetic readings), clean graphics without 16-pixel artifacts or `mshvk`/SELinux errors (`kbase`: 5000 pairs, 0 lost, 395 us avg; `mali 120`: 120/120 frames 1280x2772, 18.47 ms/frame, 0 wrong pixels, no `-1000072003`) | Browser, camera, films, a long run |
 | **Mali-G715 MC7** | **Pixel 9 Pro**, Tensor G4, Android 17, kernel 6.1, kbase 1.38 | Start and pages of the setup guide (Pura 70 Pro+ 7.0.0.107 SP8) | Home screen, apps, a long run |
 | **Mali-G76 MP16** | **Honor 30 Pro** (EBG-AN00, pre-spin-off Huawei/HONOR), Kirin 990 5G, 8 GB, HarmonyOS 4.2.0.121 / Android 12, Linux 5.10.43, kbase JM 11.38 | Start, boot logo, setup guide, home screen, settings, WLAN, browser, camera app (photos saved), Huawei Video, HAP installs (PiliNara, ZhihuPlus), lock/sleep/wake, touch, 7-hour idle run (via `drivers/mali/kirin.sh`) | Everyday physical rotation, other Kirin 990 models |
 

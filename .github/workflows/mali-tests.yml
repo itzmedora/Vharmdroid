@@ -57,7 +57,7 @@ jobs:
             -Wl,-z,max-page-size=16384 -o "$OUT/display"
 
           # 3. mali: musl aarch64 dynamic binary run via ./ld-musl-aarch64.so.1 ./mali alongside vulkan.mali.so
-          printf '.text\n.globl _start\n_start: mov x29,#0\nmov x30,#0\nldr x1,[sp]\nadd x2,sp,#8\nadrp x0,main\nadd x0,x0,:lo12:main\nmov x3,#0\nmov x4,#0\nmov x5,#0\nbl __libc_start_main\n' > "$TMP/start.s"
+          printf '.text\n.globl _start\n_start: mov x29,#0\nmov x30,#0\nmov x9,sp\nand sp,x9,#-16\nldr x1,[x9]\nadd x2,x9,#8\nadrp x0,main\nadd x0,x0,:lo12:main\nmov x3,#0\nmov x4,#0\nmov x5,#0\nbl __libc_start_main\n' > "$TMP/start.s"
           clang -target aarch64-linux-musl -c "$TMP/start.s" -o "$TMP/start.o"
           clang++ -target aarch64-linux-musl -nostdinc -nostdinc++ \
             -isystem "$SYSROOT/cl" -isystem "$SYSROOT/include" \
@@ -83,7 +83,7 @@ jobs:
           2. Run sequentially:
              adb shell /data/local/tmp/mali-tests/kbase
              adb shell /data/local/tmp/mali-tests/display
-             adb shell "cd /data/local/tmp/mali-tests && LD_LIBRARY_PATH=. ./ld-musl-aarch64.so.1 --library-path . ./mali 120"
+             adb shell "cd /data/local/tmp/mali-tests && LD_LIBRARY_PATH=. ./ld-musl-aarch64.so.1 ./mali 120"
           EOF
 
           (cd "$OUT" && sha256sum kbase display mali ld-musl-aarch64.so.1 vulkan.mali.so > SHA256SUMS)
