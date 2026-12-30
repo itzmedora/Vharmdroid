@@ -1,0 +1,98 @@
+# Cross-compiles standalone aarch64 Mali/display bring-up binaries (kbase, display, mali)
+# into a downloadable artifact so low-RAM workstations can adb-push them without local NDK/Mesa builds.
+name: Mali tests
+on:
+  workflow_dispatch:
+    inputs:
+      cache:
+        description: "Reuse cached sysroot and PanVK driver (yes/no)"
+        default: "yes"
+        type: choice
+        options:
+          - "yes"
+          - "no"
+permissions:
+  contents: read
+concurrency:
+  group: mali-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build aarch64 Mali bring-up tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/parts
+        with:
+          cache: ${{ inputs.cache }}
+          only: mali
+      - name: Cross-compile kbase, display and mali
+        shell: bash
+        run: |
+          set -e
+          . tools/env.sh
+          set -euo pipefail
+          need "the Android NDK" "$NDKBIN"
+          need "the musl sysroot" "$SYSROOT/include"
+          need "Vulkan headers" "$SYSROOT/vulkan"
+          need "PanVK driver" build/vulkan.mali.so
+
+          OUT=build/mali-tests
+          TMP=build/o/mali-tests
+          rm -rf "$OUT" "$TMP"
+          mkdir -p "$OUT" "$TMP"
+
+          # 1. kbase: standalone Android Bionic aarch64 binary testing /dev/mali0 fences (CSF & JM)
+          "$NDKBIN/aarch64-linux-android31-clang++" -std=c++20 -O2 -Idrivers \
+            -nostdlib++ -fno-exceptions -fno-rtti -fno-sized-deallocation \
+            tests/kbase.cc -Wl,-z,max-page-size=16384 -o "$OUT/kbase"
+
+          # 2. display: matches tests/display.sh (tests/display.cc + tests/display-host.cc)
+          "$NDKBIN/aarch64-linux-android31-clang++" -std=c++20 -O2 -DSYSTEM_NEW -Idrivers -Iprotocol \
+            -nostdlib++ -fno-exceptions -fno-rtti -fno-sized-deallocation \
+            tests/display.cc tests/display-host.cc -landroid -lnativewindow -llog -lmediandk -laaudio \
+            -Wl,-z,max-page-size=16384 -o "$OUT/display"
+
+          # 3. mali: musl aarch64 dynamic binary run via ./ld-musl-aarch64.so.1 ./mali alongside vulkan.mali.so
+          printf '.text\n.globl _start\n_start: mov x29,#0\nmov x30,#0\nldr x1,[sp]\nadd x2,sp,#8\nadrp x0,main\nadd x0,x0,:lo12:main\nmov x3,#0\nmov x4,#0\nmov x5,#0\nbl __libc_start_main\n' > "$TMP/start.s"
+          clang -target aarch64-linux-musl -c "$TMP/start.s" -o "$TMP/start.o"
+          clang++ -target aarch64-linux-musl -nostdinc -nostdinc++ \
+            -isystem "$SYSROOT/cl" -isystem "$SYSROOT/include" \
+            -I"$SYSROOT/vulkan" -Idrivers -march=armv8.2-a -mno-outline-atomics \
+            -O2 -fPIC -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -std=c++20 \
+            -c tests/mali.cc -o "$TMP/mali.o"
+          $LINK -pie -dynamic-linker /lib/ld-musl-aarch64.so.1 -z max-page-size=16384 --no-undefined \
+            "$TMP/start.o" "$TMP/mali.o" "$SYSROOT/lib/libc.so" -o "$OUT/mali"
+
+          # Bundle runtime loader and PanVK driver for self-contained execution in /data/local/tmp/mali-tests
+          cp "$SYSROOT/lib/libc.so" "$OUT/ld-musl-aarch64.so.1"
+          cp build/vulkan.mali.so "$OUT/vulkan.mali.so"
+          chmod 755 "$OUT/kbase" "$OUT/display" "$OUT/mali" "$OUT/ld-musl-aarch64.so.1"
+
+          cat > "$OUT/README.txt" <<'EOF'
+          VharmDroid Mali/Display Bring-up Tests (aarch64)
+
+          1. Push folder to device:
+             adb shell mkdir -p /data/local/tmp/mali-tests
+             adb push . /data/local/tmp/mali-tests/
+             adb shell chmod 755 /data/local/tmp/mali-tests/kbase /data/local/tmp/mali-tests/display /data/local/tmp/mali-tests/mali /data/local/tmp/mali-tests/ld-musl-aarch64.so.1
+
+          2. Run sequentially:
+             adb shell /data/local/tmp/mali-tests/kbase
+             adb shell /data/local/tmp/mali-tests/display
+             adb shell "cd /data/local/tmp/mali-tests && LD_LIBRARY_PATH=. ./ld-musl-aarch64.so.1 --library-path . ./mali 120"
+          EOF
+
+          (cd "$OUT" && sha256sum kbase display mali ld-musl-aarch64.so.1 vulkan.mali.so > SHA256SUMS)
+          ls -la "$OUT"
+          command -v file >/dev/null && file "$OUT/kbase" "$OUT/display" "$OUT/mali" "$OUT/ld-musl-aarch64.so.1" "$OUT/vulkan.mali.so" || true
+          command -v llvm-readelf >/dev/null && llvm-readelf -d "$OUT/mali" "$OUT/vulkan.mali.so" | grep -E 'File:|NEEDED|SONAME' || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mali-tests
+          path: build/mali-tests
+          retention-days: 7
+          if-no-files-found: error
